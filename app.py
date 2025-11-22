@@ -223,15 +223,10 @@ def generate_response(persona_key: str, message: str, history: list, max_tokens:
             messages.append({"role": "system", "content": system_prompt})
         
         # Add conversation history (last 5 exchanges to avoid too long context)
-        # History is now in messages format: list of dicts with 'role' and 'content'
-        for msg in history[-10:]:  # Get last 10 messages (5 exchanges)
-            if isinstance(msg, dict) and "role" in msg:
-                messages.append(msg)
-            else:
-                # Fallback for tuple format (shouldn't happen with type='messages')
-                user_msg, assistant_msg = msg
-                messages.append({"role": "user", "content": user_msg})
-                messages.append({"role": "assistant", "content": assistant_msg})
+        # History is in tuple format: list of [user_msg, assistant_msg] pairs
+        for user_msg, assistant_msg in history[-5:]:
+            messages.append({"role": "user", "content": user_msg})
+            messages.append({"role": "assistant", "content": assistant_msg})
         
         # Add current message
         messages.append({"role": "user", "content": message})
@@ -286,9 +281,8 @@ def generate_response(persona_key: str, message: str, history: list, max_tokens:
         response = " ".join(response.split())
         response = response.strip()
         
-        # Update history with messages format
-        history.append({"role": "user", "content": message})
-        history.append({"role": "assistant", "content": response})
+        # Update history with tuple format [user_msg, assistant_msg]
+        history.append([message, response])
         
         return history, ""
         
@@ -300,7 +294,7 @@ def generate_response(persona_key: str, message: str, history: list, max_tokens:
 
 def clear_chat():
     """Clear the chat history."""
-    return [], ""  # Empty list for messages format
+    return [], ""  # Empty list for tuple format
 
 
 # Create Gradio interface
@@ -323,8 +317,7 @@ with gr.Blocks(title="Persona Chat") as app:
             persona_dropdown = gr.Dropdown(
                 choices=["dog", "cat", "bird"],
                 value="dog",
-                label="Select Persona",
-                info="Choose which animal persona to chat with"
+                label="Select Persona"
             )
             
             max_tokens_slider = gr.Slider(
@@ -332,17 +325,15 @@ with gr.Blocks(title="Persona Chat") as app:
                 maximum=150,
                 value=80,
                 step=10,
-                label="Max Response Length",
-                info="Maximum number of tokens in response"
+                label="Max Response Length"
             )
             
-            clear_btn = gr.Button("Clear Chat", variant="secondary")
+            clear_btn = gr.Button("Clear Chat")
         
         with gr.Column(scale=3):
             chatbot = gr.Chatbot(
                 label="Chat",
-                height=400,
-                type='messages'
+                height=400
             )
             
             msg_input = gr.Textbox(
@@ -351,7 +342,7 @@ with gr.Blocks(title="Persona Chat") as app:
                 lines=2
             )
             
-            send_btn = gr.Button("Send", variant="primary", scale=1)
+            send_btn = gr.Button("Send")
     
     # Event handlers
     def chat_fn(persona, message, history, max_tokens):
