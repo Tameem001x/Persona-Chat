@@ -304,7 +304,7 @@ def clear_chat():
 
 
 # Create Gradio interface
-with gr.Blocks(title="Persona Chat", theme=gr.themes.Soft()) as app:
+with gr.Blocks(title="Persona Chat") as app:
     gr.Markdown(
         """
         # 🐾 Persona Chat - Talk to Animals!
@@ -341,7 +341,7 @@ with gr.Blocks(title="Persona Chat", theme=gr.themes.Soft()) as app:
         with gr.Column(scale=3):
             chatbot = gr.Chatbot(
                 label="Chat",
-                height=500,
+                height=400,
                 show_copy_button=True,
                 type='messages'
             )
