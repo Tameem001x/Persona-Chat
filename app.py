@@ -74,10 +74,11 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 # Configuration
 BASE_MODEL = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
-ADAPTER_PATHS = {
-    "dog": "Tameem7/Persona-Animal/dog",
-    "cat": "Tameem7/Persona-Animal/cat",
-    "bird": "Tameem7/Persona-Animal/bird",
+ADAPTER_REPO = "Tameem7/Persona-Animal"  # Main repository
+ADAPTER_SUBDIRS = {
+    "dog": "dog",
+    "cat": "cat",
+    "bird": "bird",
 }
 
 # Global variables
@@ -146,12 +147,12 @@ def load_persona_adapter(persona_key: str):
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
     
-    # Load new adapter
-    adapter_path = ADAPTER_PATHS.get(persona_key)
-    if not adapter_path:
+    # Get adapter subdirectory
+    adapter_subdir = ADAPTER_SUBDIRS.get(persona_key)
+    if not adapter_subdir:
         raise ValueError(f"Unknown persona: {persona_key}")
     
-    print(f"Loading adapter: {adapter_path}")
+    print(f"Loading adapter: {ADAPTER_REPO}/{adapter_subdir}")
     
     # Create a fresh copy of base model for the adapter
     # (PEFT needs a clean base model)
@@ -177,22 +178,55 @@ def load_persona_adapter(persona_key: str):
             )
             base_model_copy = base_model_copy.to(device)
         
-        # Load adapter from Hugging Face
-        print(f"Loading adapter from: {adapter_path}")
-        current_model = PeftModel.from_pretrained(base_model_copy, adapter_path)
-        current_model.eval()
+        # Download adapter files from subdirectory and load
+        try:
+            from huggingface_hub import snapshot_download
+            
+            # Download the adapter files from the subdirectory
+            print(f"Downloading adapter files from {ADAPTER_REPO}/{adapter_subdir}...")
+            
+            # Download the entire repo (or use cache if available)
+            repo_cache_dir = snapshot_download(
+                repo_id=ADAPTER_REPO,
+                repo_type="model",
+                cache_dir=None,  # Use default cache
+            )
+            
+            # The adapter files should be in repo_cache_dir/adapter_subdir/
+            adapter_local_path = os.path.join(repo_cache_dir, adapter_subdir)
+            
+            if not os.path.exists(adapter_local_path):
+                raise FileNotFoundError(f"Adapter subdirectory not found: {adapter_local_path}")
+            
+            # Check if adapter_config.json exists
+            adapter_config_path = os.path.join(adapter_local_path, "adapter_config.json")
+            if not os.path.exists(adapter_config_path):
+                raise FileNotFoundError(f"adapter_config.json not found in {adapter_local_path}")
+            
+            # Load adapter from local path
+            print(f"Loading adapter from: {adapter_local_path}")
+            current_model = PeftModel.from_pretrained(base_model_copy, adapter_local_path)
+            current_model.eval()
+            
+        except Exception as e:
+            error_msg = f"Failed to load adapter from {ADAPTER_REPO}/{adapter_subdir}: {str(e)}"
+            print(f"❌ {error_msg}")
+            print("Make sure the adapter files are uploaded to the correct subdirectory on Hugging Face.")
+            raise RuntimeError(error_msg) from e
         
         # Load persona config
         try:
             from huggingface_hub import hf_hub_download
             config_path = hf_hub_download(
-                repo_id=adapter_path,
-                filename="persona_config.json",
+                repo_id=ADAPTER_REPO,
+                filename=f"{adapter_subdir}/persona_config.json",
                 repo_type="model"
             )
             with open(config_path, 'r') as f:
                 current_config = json.load(f)
-        except:
+        except Exception as e:
+            print(f"⚠️  Could not load persona_config.json: {e}")
+            print("Using default persona config.")
             current_config = {"persona_name": persona_key.title(), "persona_description": ""}
         
         current_persona = persona_key
