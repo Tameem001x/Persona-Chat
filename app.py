@@ -342,7 +342,6 @@ with gr.Blocks(title="Persona Chat") as app:
             chatbot = gr.Chatbot(
                 label="Chat",
                 height=400,
-                show_copy_button=True,
                 type='messages'
             )
             
